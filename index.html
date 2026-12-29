@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>سباق الادخار ثلاثي الأبعاد | Savings Sprint 3D — Knowledge Vault</title>
+<meta name="description" content="لعبة مجانية ثلاثية الأبعاد من Knowledge Vault: اركض في مدينة الغروب، اجمع عملات الادخار، واقفز فوق حواجز الديون حتى خط الحرية المالية.">
+<script src="https://cdn.babylonjs.com/babylon.js"></script>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#14102b;font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#fff}
+  #renderCanvas{width:100%;height:100%;display:block;touch-action:none;outline:none}
+  #hud{position:fixed;top:0;right:0;left:0;display:none;justify-content:space-between;align-items:center;padding:10px 14px;pointer-events:none;z-index:5}
+  .pill{background:rgba(20,16,43,.72);border:1px solid rgba(255,209,102,.55);border-radius:999px;padding:6px 14px;font-weight:700;font-size:16px;backdrop-filter:blur(4px)}
+  #progressWrap{position:fixed;top:56px;right:14px;left:14px;height:10px;background:rgba(255,255,255,.18);border-radius:999px;overflow:hidden;z-index:5;display:none}
+  #progressBar{height:100%;width:0%;background:linear-gradient(90deg,#ffd166,#06d6a0);border-radius:999px;transition:width .15s linear}
+  .overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:22px;background:radial-gradient(ellipse at center,rgba(20,16,43,.35),rgba(20,16,43,.82));z-index:10}
+  .overlay h1{margin:0 0 6px;font-size:clamp(30px,7vw,54px);color:#ffd166;text-shadow:0 3px 18px rgba(0,0,0,.6)}
+  .overlay h2{margin:0 0 14px;font-size:clamp(15px,3.4vw,20px);font-weight:600;color:#cfc8ff}
+  .overlay p{max-width:560px;line-height:1.9;font-size:clamp(15px,3.6vw,18px);margin:6px 0}
+  .btn{pointer-events:auto;cursor:pointer;border:none;border-radius:999px;padding:14px 42px;font-size:20px;font-weight:800;font-family:inherit;background:linear-gradient(180deg,#ffd166,#f4a261);color:#2b1600;box-shadow:0 8px 24px rgba(244,162,97,.45);margin-top:16px}
+  .btn:active{transform:scale(.97)}
+  .storeLink{margin-top:18px;color:#8be9d8;font-weight:700;font-size:16px;text-decoration:none;border-bottom:2px dotted #8be9d8;padding-bottom:2px}
+  .small{font-size:13px;color:#b9b2e8;margin-top:12px}
+  #endScreen{display:none}
+  #controls{position:fixed;bottom:14px;right:0;left:0;display:none;justify-content:center;gap:14px;z-index:6}
+  .cbtn{width:64px;height:64px;border-radius:50%;border:1px solid rgba(255,209,102,.6);background:rgba(20,16,43,.66);color:#ffd166;font-size:26px;font-weight:800;cursor:pointer;backdrop-filter:blur(4px)}
+  .cbtn:active{background:rgba(255,209,102,.35)}
+  #soundBtn{position:fixed;bottom:14px;left:14px;z-index:7;display:none}
+  #flash{position:fixed;inset:0;background:rgba(239,71,111,.35);opacity:0;pointer-events:none;z-index:4;transition:opacity .1s}
+</style>
+</head>
+<body>
+<canvas id="renderCanvas"></canvas>
+<div id="flash"></div>
+<div id="hud">
+  <div class="pill">🪙 <span id="coins">0</span></div>
+  <div class="pill">🏁 <span id="dist">0</span> / 1200 م</div>
+  <div class="pill"><span id="hearts">❤️❤️❤️</span></div>
+</div>
+<div id="progressWrap"><div id="progressBar"></div></div>
+<button id="soundBtn" class="cbtn" style="width:48px;height:48px;font-size:20px" aria-label="الصوت">🔊</button>
+<div id="controls">
+  <button class="cbtn" id="btnRight" aria-label="يمين">▶</button>
+  <button class="cbtn" id="btnJump" aria-label="قفز">⬆</button>
+  <button class="cbtn" id="btnLeft" aria-label="يسار">◀</button>
+</div>
+
+<div class="overlay" id="startScreen">
+  <h1>🏃 سباق الادخار</h1>
+  <h2>Savings Sprint 3D — هدية مجانية من Knowledge Vault</h2>
+  <p>اركض في مدينة الغروب نحو خط <b>الحرية المالية</b> على بعد 1200 متر.<br>
+  اجمع عملات الادخار الذهبية 🪙، واقفز فوق حواجز الديون الحمراء، وبدّل مسارك لتفادي الجدران العالية. لديك 3 قلوب فقط!</p>
+  <p>🎮 الأسهم أو WASD للتنقل والقفز — أو اسحب على الشاشة، أو استخدم الأزرار.</p>
+  <button class="btn" id="startBtn">ابدأ السباق ▶</button>
+  <a class="storeLink" href="https://billixi.com/store/sellers/knowledge-vault-books" target="_blank" rel="noopener">📚 كتب المال والإنتاجية في متجر Knowledge Vault</a>
+  <div class="small">بلا تسجيل، بلا إعلانات، وبلا جمع أي بيانات.</div>
+</div>
+
+<div class="overlay" id="endScreen">
+  <h1 id="endTitle">🎉 وصلت!</h1>
+  <p id="endText"></p>
+  <p style="font-size:22px">🪙 العملات: <b id="finalCoins">0</b> &nbsp;•&nbsp; ⭐ النقاط: <b id="finalScore">0</b></p>
+  <button class="btn" id="againBtn">العب مرة أخرى 🔁</button>
+  <a class="storeLink" href="https://billixi.com/store/sellers/knowledge-vault-books" target="_blank" rel="noopener">📚 أكمل رحلتك المالية في متجر Knowledge Vault</a>
+  <div class="small">شارك نتيجتك مع صديق وتحدَّه أن يتجاوزك!</div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var canvas=document.getElementById("renderCanvas");
+var engine=new BABYLON.Engine(canvas,true,{preserveDrawingBuffer:true,stencil:true});
+var scene=new BABYLON.Scene(engine);
+scene.clearColor=new BABYLON.Color4(0.16,0.10,0.32,1);
+scene.fogMode=BABYLON.Scene.FOGMODE_LINEAR;
+scene.fogColor=new BABYLON.Color3(0.35,0.20,0.45);
+scene.fogStart=55; scene.fogEnd=165;
+
+var camera=new BABYLON.FreeCamera("cam",new BABYLON.Vector3(0,5.4,-9.5),scene);
+camera.setTarget(new BABYLON.Vector3(0,1.6,10));
+
+var hemi=new BABYLON.HemisphericLight("hemi",new BABYLON.Vector3(0,1,0),scene);
+hemi.intensity=0.95; hemi.diffuse=new BABYLON.Color3(1,0.9,0.8); hemi.groundColor=new BABYLON.Color3(0.25,0.18,0.4);
+var sun=new BABYLON.DirectionalLight("sun",new BABYLON.Vector3(-0.4,-1,0.6),scene);
+sun.intensity=0.85; sun.diffuse=new BABYLON.Color3(1,0.72,0.45);
+
+function mat(name,r,g,b,emissive){
+  var m=new BABYLON.StandardMaterial(name,scene);
+  m.diffuseColor=new BABYLON.Color3(r,g,b);
+  if(emissive){m.emissiveColor=new BABYLON.Color3(r*emissive,g*emissive,b*emissive);}
+  m.specularColor=new BABYLON.Color3(0.15,0.15,0.15);
+  return m;
+}
+var goldMat=mat("gold",1,0.82,0.25,0.55);
+var redMat=mat("red",0.94,0.28,0.44,0.25);
+var darkRedMat=mat("darkred",0.55,0.12,0.25,0.1);
+var whiteMat=mat("white",0.95,0.95,0.98,0.15);
+var tealMat=mat("teal",0.02,0.84,0.63,0.35);
+
+// Sky sun disc + stars
+var sunDisc=BABYLON.MeshBuilder.CreateDisc("sunDisc",{radius:9,tessellation:40},scene);
+sunDisc.position.set(0,13,118); sunDisc.material=mat("sunm",1,0.62,0.35,1); sunDisc.material.fogEnabled=false;
+for(var i=0;i<90;i++){
+  var st=BABYLON.MeshBuilder.CreateSphere("star"+i,{diameter:0.16,segments:4},scene);
+  st.position.set((Math.random()-0.5)*140,14+Math.random()*26,60+Math.random()*55);
+  st.material=whiteMat;
+}
+
+// Road (3 lanes) — long segments recycled
+var LANES=[-2.4,0,2.4];
+var roadMat=mat("road",0.16,0.15,0.30);
+var laneMat=mat("lane",1,0.82,0.4,0.5);
+var sideMat=mat("side",0.23,0.19,0.42);
+var segments=[];
+var SEG_LEN=20, SEG_COUNT=8;
+for(var s=0;s<SEG_COUNT;s++){
+  var seg=new BABYLON.TransformNode("seg"+s,scene);
+  var road=BABYLON.MeshBuilder.CreateBox("road"+s,{width:8.6,height:0.2,depth:SEG_LEN},scene);
+  road.position.y=-0.1; road.material=roadMat; road.parent=seg;
+  [-1.2,1.2].forEach(function(x,k){
+    for(var d=0;d<4;d++){
+      var dash=BABYLON.MeshBuilder.CreateBox("dash"+s+"_"+k+"_"+d,{width:0.14,height:0.04,depth:2.2},scene);
+      dash.position.set(x,0.03,-SEG_LEN/2+2.5+d*5); dash.material=laneMat; dash.parent=seg;
+    }
+  });
+  [-5.6,5.6].forEach(function(x,k){
+    var walk=BABYLON.MeshBuilder.CreateBox("walk"+s+"_"+k,{width:2.6,height:0.34,depth:SEG_LEN},scene);
+    walk.position.set(x,0.05,0); walk.material=sideMat; walk.parent=seg;
+    var lampPole=BABYLON.MeshBuilder.CreateCylinder("pole"+s+"_"+k,{height:3.6,diameter:0.12},scene);
+    lampPole.position.set(x>0?4.6:-4.6,1.8,-SEG_LEN/2+5); lampPole.material=mat("pole",0.3,0.3,0.4); lampPole.parent=seg;
+    var lamp=BABYLON.MeshBuilder.CreateSphere("lamp"+s+"_"+k,{diameter:0.42,segments:10},scene);
+    lamp.position.set(x>0?4.6:-4.6,3.7,-SEG_LEN/2+5); lamp.material=mat("lampm",1,0.85,0.5,1); lamp.parent=seg;
+  });
+  // buildings both sides with lit windows
+  [-1,1].forEach(function(side){
+    for(var b=0;b<2;b++){
+      var h=5+Math.random()*9, w=3.4+Math.random()*1.6;
+      var hue=[[0.30,0.22,0.55],[0.22,0.30,0.60],[0.42,0.25,0.55],[0.25,0.22,0.48]][Math.floor(Math.random()*4)];
+      var bld=BABYLON.MeshBuilder.CreateBox("bld"+s+"_"+side+"_"+b,{width:w,height:h,depth:6},scene);
+      bld.position.set(side*(9.5+Math.random()*2.5),h/2,-SEG_LEN/2+5+b*10);
+      bld.material=mat("bm"+s+side+b,hue[0],hue[1],hue[2]); bld.parent=seg;
+      for(var wy=0;wy<Math.floor(h/1.5);wy++){
+        for(var wx=0;wx<3;wx++){
+          if(Math.random()<0.45) continue;
+          var win=BABYLON.MeshBuilder.CreateBox("win",{width:0.5,height:0.7,depth:0.06},scene);
+          win.position.set(bld.position.x-side*(w/2+0.04),1.2+wy*1.5,bld.position.z-2+wx*2);
+          win.material=Math.random()<0.7?mat("winm",1,0.85,0.45,0.9):mat("winm2",0.55,0.9,1,0.8);
+          win.parent=seg;
+        }
+      }
+    }
+  });
+  seg.position.z=s*SEG_LEN-SEG_LEN;
+  segments.push(seg);
+}
+
+// Runner (original stylized character)
+var runner=new BABYLON.TransformNode("runner",scene);
+var body=BABYLON.MeshBuilder.CreateCapsule("body",{radius:0.34,length:0.75,subdivisions:8},scene);
+body.position.y=1.05; body.material=mat("shirt",0.05,0.65,0.75,0.15); body.parent=runner;
+var head=BABYLON.MeshBuilder.CreateSphere("head",{diameter:0.62,segments:16},scene);
+head.position.y=1.95; head.material=mat("skin",0.96,0.76,0.58,0.08); head.parent=runner;
+var cap=BABYLON.MeshBuilder.CreateSphere("cap",{diameter:0.68,segments:16,slice:0.55},scene);
+cap.position.y=2.06; cap.material=mat("capm",1,0.82,0.25,0.3); cap.parent=runner;
+var brim=BABYLON.MeshBuilder.CreateCylinder("brim",{height:0.06,diameter:0.62},scene);
+brim.position.set(0,2.08,0.34); brim.scaling.z=1.5; brim.material=cap.material; brim.parent=runner;
+function limb(name,x,y,z,len,color){
+  var pivot=new BABYLON.TransformNode(name+"Pivot",scene);
+  pivot.position.set(x,y,z); pivot.parent=runner;
+  var m=BABYLON.MeshBuilder.CreateCapsule(name,{radius:0.13,length:len,subdivisions:6},scene);
+  m.position.y=-len/2-0.05; m.material=mat(name+"m",color[0],color[1],color[2],0.1); m.parent=pivot;
+  return pivot;
+}
+var armL=limb("armL",-0.48,1.42,0,0.5,[0.96,0.76,0.58]);
+var armR=limb("armR",0.48,1.42,0,0.5,[0.96,0.76,0.58]);
+var legL=limb("legL",-0.2,0.72,0,0.55,[0.16,0.18,0.45]);
+var legR=limb("legR",0.2,0.72,0,0.55,[0.16,0.18,0.45]);
+var pack=BABYLON.MeshBuilder.CreateBox("pack",{width:0.52,height:0.66,depth:0.3},scene);
+pack.position.set(0,1.15,-0.42); pack.material=mat("packm",0.94,0.45,0.20,0.2); pack.parent=runner;
+var coinBadge=BABYLON.MeshBuilder.CreateCylinder("badge",{height:0.07,diameter:0.34},scene);
+coinBadge.rotation.x=Math.PI/2; coinBadge.position.set(0,1.2,-0.6); coinBadge.material=goldMat; coinBadge.parent=runner;
+runner.position.set(0,0,0);
+
+// Finish arch (appears near goal)
+var arch=new BABYLON.TransformNode("arch",scene);
+[-4.4,4.4].forEach(function(x){
+  var post=BABYLON.MeshBuilder.CreateCylinder("post",{height:5.4,diameter:0.4},scene);
+  post.position.set(x,2.7,0); post.material=tealMat; post.parent=arch;
+});
+var archTop=BABYLON.MeshBuilder.CreateBox("archTop",{width:9.4,height:0.9,depth:0.5},scene);
+archTop.position.y=5.4; archTop.material=goldMat; archTop.parent=arch;
+arch.position.z=9999;
+
+// Obstacles & coins pools
+function makeCoin(){
+  var c=BABYLON.MeshBuilder.CreateCylinder("coin",{height:0.1,diameter:0.78,tessellation:24},scene);
+  c.rotation.z=Math.PI/2; c.material=goldMat;
+  var inner=BABYLON.MeshBuilder.CreateCylinder("coinIn",{height:0.13,diameter:0.5,tessellation:24},scene);
+  inner.rotation.z=Math.PI/2; inner.material=mat("goldIn",1,0.92,0.55,0.8); inner.parent=c;
+  c.setEnabled(false);
+  return {mesh:c,type:"coin",active:false,lane:0};
+}
+function makeBarrier(){ // low: jump over
+  var g=new BABYLON.TransformNode("barrier",scene);
+  var bar=BABYLON.MeshBuilder.CreateBox("bar",{width:2.0,height:0.85,depth:0.35},scene);
+  bar.position.y=0.45; bar.material=redMat; bar.parent=g;
+  for(var i=0;i<3;i++){
+    var stripe=BABYLON.MeshBuilder.CreateBox("stripe",{width:0.34,height:0.9,depth:0.38},scene);
+    stripe.position.set(-0.65+i*0.65,0.45,0); stripe.rotation.z=0.5; stripe.material=whiteMat; stripe.parent=g;
+  }
+  g.setEnabled(false);
+  return {mesh:g,type:"barrier",active:false,lane:0};
+}
+function makeWall(){ // tall: switch lane
+  var g=new BABYLON.TransformNode("wall",scene);
+  var w=BABYLON.MeshBuilder.CreateBox("wallBox",{width:2.1,height:2.7,depth:0.45},scene);
+  w.position.y=1.35; w.material=darkRedMat; w.parent=g;
+  var sign=BABYLON.MeshBuilder.CreateBox("sign",{width:1.5,height:0.9,depth:0.1},scene);
+  sign.position.set(0,1.8,-0.28); sign.material=redMat; sign.parent=g;
+  [-0.45,0.45].forEach(function(x){
+    var xbar=BABYLON.MeshBuilder.CreateBox("xbar",{width:0.16,height:1.15,depth:0.12},scene);
+    xbar.position.set(x*0.6,1.8,-0.34); xbar.rotation.z=x>0?0.7:-0.7; xbar.material=whiteMat; xbar.parent=g;
+  });
+  g.setEnabled(false);
+  return {mesh:g,type:"wall",active:false,lane:0};
+}
+var pool=[];
+for(var p=0;p<26;p++) pool.push(makeCoin());
+for(var p2=0;p2<10;p2++) pool.push(makeBarrier());
+for(var p3=0;p3<8;p3++) pool.push(makeWall());
+
+// Sound (optional, WebAudio beeps)
+var audioCtx=null, soundOn=true;
+function beep(freq,dur,type,vol){
+  if(!soundOn) return;
+  try{
+    if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    var o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type=type||"sine"; o.frequency.value=freq;
+    g.gain.setValueAtTime(vol||0.12,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+(dur||0.15));
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime+(dur||0.15));
+  }catch(e){}
+}
+
+// Game state
+var GOAL=1200;
+var state="ready"; // ready | playing | over
+var lane=1, targetX=0, vy=0, jumping=false, invuln=0;
+var speed=0, distance=0, coins=0, hearts=3, spawnTimer=0, runPhase=0, archShown=false;
+
+var el=function(id){return document.getElementById(id);};
+function updateHUD(){
+  el("coins").textContent=coins;
+  el("dist").textContent=Math.min(GOAL,Math.floor(distance));
+  el("hearts").textContent="❤️".repeat(Math.max(0,hearts))+"🖤".repeat(Math.max(0,3-hearts));
+  el("progressBar").style.width=Math.min(100,distance/GOAL*100)+"%";
+}
+function spawn(){
+  var r=Math.random();
+  if(r<0.42){ // coin line of 4 in a lane
+    var l=Math.floor(Math.random()*3);
+    var placed=0;
+    for(var i=0;i<pool.length&&placed<4;i++){
+      var it=pool[i];
+      if(it.type==="coin"&&!it.active){
+        it.active=true; it.lane=l;
+        it.mesh.position.set(LANES[l],1.0,85+placed*3.2);
+        it.mesh.setEnabled(true); placed++;
+      }
+    }
+  }else{
+    var type=r<0.72?"barrier":"wall";
+    // never block all 3 lanes: spawn 1 obstacle, sometimes 2 walls leaving a gap
+    var lanes=[0,1,2].sort(function(){return Math.random()-0.5;});
+    var count=(type==="wall"&&distance>350&&Math.random()<0.5)?2:1;
+    var done=0;
+    for(var j=0;j<pool.length&&done<count;j++){
+      var o=pool[j];
+      if(o.type===type&&!o.active){
+        o.active=true; o.lane=lanes[done];
+        o.mesh.position.set(LANES[lanes[done]],0,85);
+        o.mesh.setEnabled(true); done++;
+      }
+    }
+  }
+}
+function moveLeft(){ if(state!=="playing")return; if(lane>0){lane--; beep(330,0.07,"triangle",0.05);} }
+function moveRight(){ if(state!=="playing")return; if(lane<2){lane++; beep(392,0.07,"triangle",0.05);} }
+function jump(){
+  if(state!=="playing"||jumping) return;
+  jumping=true; vy=8.6; beep(520,0.14,"sine",0.09);
+}
+function hurt(){
+  if(invuln>0) return;
+  hearts--; invuln=1.4; updateHUD();
+  el("flash").style.opacity=1;
+  setTimeout(function(){el("flash").style.opacity=0;},140);
+  beep(160,0.3,"sawtooth",0.14);
+  if(hearts<=0) endGame(false);
+}
+function startGame(){
+  pool.forEach(function(it){it.active=false; it.mesh.setEnabled(false);});
+  lane=1; targetX=0; vy=0; jumping=false; invuln=0;
+  speed=13; distance=0; coins=0; hearts=3; spawnTimer=0.6; archShown=false;
+  runner.position.set(0,0,0); runner.rotation.set(0,0,0);
+  arch.position.z=9999;
+  state="playing";
+  el("startScreen").style.display="none";
+  el("endScreen").style.display="none";
+  el("hud").style.display="flex";
+  el("progressWrap").style.display="block";
+  el("controls").style.display="flex";
+  el("soundBtn").style.display="block";
+  updateHUD();
+  beep(660,0.12,"sine",0.1); setTimeout(function(){beep(880,0.16,"sine",0.1);},120);
+}
+function endGame(won){
+  state="over";
+  var score=coins*10+Math.floor(distance)+(won?500:0);
+  el("endTitle").textContent=won?"🎉 وصلت إلى خط الحرية المالية!":"💔 أوقفتك الديون هذه المرة";
+  el("endText").textContent=won
+    ?"أكملت 1200 متر وجمعت عملات الادخار في الطريق. هكذا تُبنى الحرية المالية: خطوة ثابتة كل يوم."
+    :"قطعت "+Math.floor(distance)+" متراً من 1200. لا بأس — كل محاولة تعلّمك تفادي حاجز جديد. حاول مرة أخرى!";
+  el("finalCoins").textContent=coins;
+  el("finalScore").textContent=score;
+  el("endScreen").style.display="flex";
+  el("controls").style.display="none";
+  if(won){[523,659,784,1047].forEach(function(f,i){setTimeout(function(){beep(f,0.25,"sine",0.12);},i*150);});}
+}
+el("startBtn").addEventListener("click",startGame);
+el("againBtn").addEventListener("click",startGame);
+el("btnLeft").addEventListener("click",moveLeft);
+el("btnRight").addEventListener("click",moveRight);
+el("btnJump").addEventListener("click",jump);
+el("soundBtn").addEventListener("click",function(){
+  soundOn=!soundOn; el("soundBtn").textContent=soundOn?"🔊":"🔇";
+});
+window.addEventListener("keydown",function(e){
+  if(e.key==="ArrowLeft"||e.key==="a"||e.key==="A") moveLeft();
+  else if(e.key==="ArrowRight"||e.key==="d"||e.key==="D") moveRight();
+  else if(e.key==="ArrowUp"||e.key==="w"||e.key==="W"||e.key===" "){ e.preventDefault(); jump(); }
+  else if(e.key==="Enter"&&state!=="playing") startGame();
+});
+var touchX=null,touchY=null;
+canvas.addEventListener("touchstart",function(e){touchX=e.touches[0].clientX;touchY=e.touches[0].clientY;},{passive:true});
+canvas.addEventListener("touchend",function(e){
+  if(touchX===null) return;
+  var dx=e.changedTouches[0].clientX-touchX, dy=e.changedTouches[0].clientY-touchY;
+  if(Math.abs(dx)>Math.abs(dy)&&Math.abs(dx)>24){ dx>0?moveRight():moveLeft(); }
+  else if(dy<-24){ jump(); }
+  else if(Math.abs(dx)<=24&&Math.abs(dy)<=24){ jump(); }
+  touchX=null;touchY=null;
+},{passive:true});
+
+var clock=0;
+scene.registerBeforeRender(function(){
+  var dt=Math.min(0.05,engine.getDeltaTime()/1000);
+  clock+=dt;
+  if(state==="ready"||state==="over"){
+    // idle showcase: slow camera sway, runner jogging in place
+    runPhase+=dt*7;
+    armL.rotation.x=Math.sin(runPhase)*0.7; armR.rotation.x=-Math.sin(runPhase)*0.7;
+    legL.rotation.x=-Math.sin(runPhase)*0.8; legR.rotation.x=Math.sin(runPhase)*0.8;
+    runner.position.y=Math.abs(Math.sin(runPhase))*0.08;
+    camera.position.x=Math.sin(clock*0.35)*1.6;
+    camera.setTarget(new BABYLON.Vector3(0,1.6,10));
+    return;
+  }
+  // playing
+  speed=Math.min(26,13+distance*0.011);
+  distance+=speed*dt;
+  if(invuln>0){invuln-=dt; runner.setEnabled(Math.floor(clock*12)%2===0);}
+  else runner.setEnabled(true);
+
+  // lane movement (note: RTL page, but world left/right matches screen via camera)
+  targetX=LANES[lane];
+  runner.position.x+=(targetX-runner.position.x)*Math.min(1,dt*11);
+  runner.rotation.z=(targetX-runner.position.x)*-0.14;
+
+  // jump physics
+  if(jumping){
+    runner.position.y+=vy*dt; vy-=24*dt;
+    if(runner.position.y<=0){runner.position.y=0;jumping=false;vy=0;}
+  }
+  runPhase+=dt*(9+speed*0.35);
+  if(!jumping){
+    armL.rotation.x=Math.sin(runPhase)*0.95; armR.rotation.x=-Math.sin(runPhase)*0.95;
+    legL.rotation.x=-Math.sin(runPhase)*1.05; legR.rotation.x=Math.sin(runPhase)*1.05;
+    runner.position.y=Math.abs(Math.sin(runPhase))*0.1;
+  }else{
+    armL.rotation.x=-2.4; armR.rotation.x=-2.4;
+    legL.rotation.x=0.7; legR.rotation.x=-0.5;
+  }
+  camera.position.x=runner.position.x*0.55;
+  camera.position.y=5.4+runner.position.y*0.25;
+  camera.setTarget(new BABYLON.Vector3(runner.position.x*0.7,1.6,10));
+
+  // recycle road segments
+  segments.forEach(function(seg){
+    seg.position.z-=speed*dt;
+    if(seg.position.z<-SEG_LEN*1.5){
+      var maxZ=-Infinity;
+      segments.forEach(function(s2){if(s2.position.z>maxZ)maxZ=s2.position.z;});
+      seg.position.z=maxZ+SEG_LEN;
+    }
+  });
+
+  // finish arch
+  var remaining=GOAL-distance;
+  if(remaining<110){ arch.position.z=remaining; archShown=true; }
+  if(distance>=GOAL){ updateHUD(); endGame(true); return; }
+
+  // spawning
+  spawnTimer-=dt;
+  if(spawnTimer<=0&&remaining>60){
+    spawn();
+    spawnTimer=Math.max(0.55,1.25-speed*0.022)*(0.85+Math.random()*0.4);
+  }
+
+  // move items + collisions
+  pool.forEach(function(it){
+    if(!it.active) return;
+    it.mesh.position.z-=speed*dt;
+    if(it.type==="coin") it.mesh.rotation.y+=dt*4.5;
+    var z=it.mesh.position.z;
+    if(z<-8){it.active=false;it.mesh.setEnabled(false);return;}
+    if(Math.abs(z)<0.85&&Math.abs(it.mesh.position.x-runner.position.x)<1.05){
+      if(it.type==="coin"){
+        if(runner.position.y<1.7){
+          it.active=false;it.mesh.setEnabled(false);
+          coins++; updateHUD(); beep(1180,0.1,"sine",0.08);
+        }
+      }else if(it.type==="barrier"){
+        if(runner.position.y<0.75){ it.active=false;it.mesh.setEnabled(false); hurt(); }
+      }else if(it.type==="wall"){
+        it.active=false;it.mesh.setEnabled(false); hurt();
+      }
+    }
+  });
+  updateHUD();
+});
+
+engine.runRenderLoop(function(){scene.render();});
+window.addEventListener("resize",function(){engine.resize();});
+// test hooks
+window.__game={start:startGame,getState:function(){return {state:state,coins:coins,hearts:hearts,distance:Math.floor(distance),lane:lane};},left:moveLeft,right:moveRight,jump:jump};
+})();
+</script>
+</body>
+</html>
